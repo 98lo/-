@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>小六壬实时桌面</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-whatsnew-screen-text-webfont@1.1.0/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/lunar-javascript@1.6.12/lunar.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:PingFang SC,MiSans,sans-serif;}
+html,body{
+    height:100%;
+    display:flex;align-items:center;justify-content:center;padding:10px;
+    transition: background 0.6s ease;
+}
+.card{
+    width:100%;max-width:360px;
+    background: rgba(255,255,255,0.22);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.6);
+    border-radius:22px;
+    padding:24px 18px;
+    box-shadow:
+        0 8px 32px rgba(0,0,0,0.14),
+        0 2px 8px rgba(0,0,0,0.07),
+        inset 0 1px 0 rgba(255,255,255,0.4);
+    text-align:center;
+}
+.time-text{
+    font-size:16px;color:#222;
+    margin-bottom:6px;
+}
+.lunar-text{
+    font-size:14px;color:#333;
+    margin-bottom:16px;
+}
+.gua-name{
+    font-family: "LXGW Neo ZhiSong", serif;
+    font-size:48px;font-weight:bold;
+    margin:8px 0 14px;
+    letter-spacing:4px;
+    transition: font-family 0.3s ease;
+}
+.gua-desc{
+    font-size:15px;color:#111;line-height:1.6;
+}
+.tips{
+    margin-top:20px;font-size:12px;color:#333;
+}
+/* 新增上次刷新样式 */
+.last-refresh-text{
+    margin-top:10px;
+    font-size:12px;
+    color:#555;
+}
+/* 右下角控制区：三个按钮同一垂直轴 */
+.control-stack{
+    position:fixed;
+    right:20px;
+    bottom:20px;
+    display:flex;
+    flex-direction:column-reverse;
+    align-items:center;
+    gap:14px;
+    z-index:10;
+}
+/* 主更多按钮：加号更大，旋转反馈更强 */
+.main-btn{
+    width:56px;height:56px;
+    border-radius:50%;
+    border:none;
+    background:#2563eb;
+    color:#fff;
+    font-size:26px;
+    font-weight:700;
+    box-shadow:0 4px 14px rgba(0,0,0,0.35);
+    cursor:pointer;
+    display:grid;
+    place-items:center;
+    -webkit-tap-highlight-color: transparent;
+    tap-highlight-color: transparent;
+    transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1),
+                box-shadow 0.22s ease;
+    line-height:1;
+}
+.main-btn.rotate{
+    transform: rotate(45deg) scale(1.05);
+    box-shadow:0 6px 20px rgba(0,0,0,0.45);
+}
+.main-btn:active{
+    transform: scale(0.92);
+    box-shadow:0 2px 8px rgba(0,0,0,0.25);
+}
+.main-btn.rotate:active{
+    transform: rotate(45deg) scale(0.92);
+}
+/* 弹出菜单按钮：默认隐藏，展开后同一轴线上出现 */
+.menu-item{
+    width:46px;height:46px;
+    border-radius:50%;
+    border:none;
+    color:#fff;
+    font-size:13px;
+    font-weight:500;
+    display:grid;
+    place-items:center;
+    box-shadow:0 3px 12px rgba(0,0,0,0.3);
+    -webkit-tap-highlight-color: transparent;
+    tap-highlight-color: transparent;
+    transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.34,1.56,0.64,1);
+    opacity:0;
+    transform: translateY(6px) scale(0.8);
+    pointer-events:none;
+}
+.menu-item.show{
+    opacity:1;
+    transform: translateY(0) scale(1);
+    pointer-events:auto;
+}
+.menu-item:active{
+    transform: scale(0.88);
+}
+.btn-refresh{
+    background:#2563eb;
+}
+.btn-font{
+    background:#009688;
+}
+/* 遮罩 */
+.mask{
+    position:fixed;
+    inset:0;
+    z-index:5;
+    display:none;
+}
+.mask.show{
+    display:block;
+}
+</style>
+</head>
+<body>
+<div class="card">
+    <div class="time-text" id="nowTime"></div>
+    <div class="lunar-text" id="lunarStr"></div>
+    <div class="gua-name" id="godName"></div>
+    <div class="gua-desc" id="godDesc"></div>
+    <div class="tips">民俗娱乐参考</div>
+    <!-- 新增上次刷新时间DOM -->
+    <div class="last-refresh-text" id="lastRefresh"></div>
+</div>
+<div class="mask" id="mask"></div>
+<div class="control-stack">
+    <button class="main-btn" id="mainBtn">+</button>
+    <button class="menu-item btn-refresh" id="refreshBtn">刷新</button>
+    <button class="menu-item btn-font" id="fontBtn">换字体</button>
+</div>
+<script>
+const liuShenList = [
+    { 
+        name: "大安", 
+        info: "身不动，安稳守成，出行平安，求财稳定",
+        bg: "linear-gradient(145deg, #e6f0ff, #c7e0ff)",
+        textColor: "#0f4c99"
+    },
+    { 
+        name: "留连", 
+        info: "事拖延，纠缠阻滞，不宜急办，静待时机",
+        bg: "linear-gradient(145deg, #edf5ff, #b8d6f5)",
+        textColor: "#1a568c"
+    },
+    { 
+        name: "速喜", 
+        info: "喜事至，求财顺利，寻人即见，办事称心",
+        bg: "linear-gradient(145deg, #fff0f0, #ffc8c8)",
+        textColor: "#c41e3a"
+    },
+    { 
+        name: "赤口", 
+        info: "多口舌，防争执损耗，出行谨慎，少与人争辩",
+        bg: "linear-gradient(145deg, #fff2f2, #ffbaba)",
+        textColor: "#a81628"
+    },
+    { 
+        name: "小吉", 
+        info: "小利可得，往来走动皆吉，小事顺遂",
+        bg: "linear-gradient(145deg, #fff6e6, #ffd8a8)",
+        textColor: "#c26400"
+    },
+    { 
+        name: "空亡", 
+        info: "谋事落空，徒劳无功，损耗破财，宜静不宜动",
+        bg: "linear-gradient(145deg, #f0f7ff, #b4d3f7)",
+        textColor: "#144b80"
+    }
+];
+const fontList = [
+    '"LXGW Neo ZhiSong", serif',
+    '"LXGW WenKai Screen", serif',
+    '"Noto Serif SC", serif'
+];
+let fontIndex = 0;
+function getShiNum(hour) {
+    if (hour === 23 || hour === 0) return 1;
+    if (hour === 1 || hour === 2) return 2;
+    if (hour === 3 || hour === 4) return 3;
+    if (hour === 5 || hour === 6) return 4;
+    if (hour === 7 || hour === 8) return 5;
+    if (hour === 9 || hour === 10) return 6;
+    if (hour === 11 || hour === 12) return 1;
+    if (hour === 13 || hour === 14) return 2;
+    if (hour === 15 || hour === 16) return 3;
+    if (hour === 17 || hour === 18) return 4;
+    if (hour === 19 || hour === 20) return 5;
+    if (hour === 21 || hour === 22) return 6;
+}
+function calcXiaoLiuRen(lunarMonth, lunarDay, hour) {
+    const shi = getShiNum(hour);
+    const monthIdx = (lunarMonth - 1) % 6;
+    const dayIdx = (monthIdx + lunarDay - 1) % 6;
+    const finalIdx = (dayIdx + shi - 1) % 6;
+    return liuShenList[finalIdx];
+}
+function refreshData() {
+    const now = new Date();
+    const h = now.getHours();
+    const m = String(now.getMinutes()).padStart(2,'0');
+    const s = String(now.getSeconds()).padStart(2,'0');
+    const timeStr = `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 ${h}:${m}`;
+    // 拼接完整刷新时分秒
+    const refreshTimeStr = `${h}:${m}:${s}`;
+    const lunar = Lunar.fromDate(now);
+    const lm = lunar.getMonth();
+    const ld = lunar.getDay();
+    const lunarStr = `农历${lm}月${ld}日`;
+    const result = calcXiaoLiuRen(lm, ld, h);
+    document.body.style.background = result.bg;
+    const godDom = document.getElementById("godName");
+    godDom.style.color = result.textColor;
+    document.getElementById("nowTime").innerText = timeStr;
+    document.getElementById("lunarStr").innerText = lunarStr;
+    godDom.innerText = result.name;
+    document.getElementById("godDesc").innerText = result.info;
+    // 更新上次刷新文本
+    document.getElementById("lastRefresh").innerText = `上次刷新：${refreshTimeStr}`;
+}
+function switchFont() {
+    fontIndex = (fontIndex + 1) % fontList.length;
+    document.getElementById("godName").style.fontFamily = fontList[fontIndex];
+}
+const mainBtn = document.getElementById('mainBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const fontBtn = document.getElementById('fontBtn');
+const mask = document.getElementById('mask');
+function toggleMenu() {
+    mainBtn.classList.toggle('rotate');
+    refreshBtn.classList.toggle('show');
+    fontBtn.classList.toggle('show');
+    mask.classList.toggle('show');
+}
+mainBtn.addEventListener('click', toggleMenu);
+mask.addEventListener('click', toggleMenu);
+refreshBtn.addEventListener('click', ()=>{
+    refreshData();
+    toggleMenu();
+});
+fontBtn.addEventListener('click', ()=>{
+    switchFont();
+    toggleMenu();
+});
+refreshData();
+setInterval(refreshData, 60000);
+</script>
+</body>
+</html>
